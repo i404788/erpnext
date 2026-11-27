@@ -1063,6 +1063,18 @@ class TestItem(ERPNextTestSuite):
 			},
 		).name
 
+	def make_variant_template(self):
+		template = make_item(
+			properties={
+				"is_stock_item": 1,
+				"has_variants": 1,
+				"attributes": [{"attribute": "Test Size"}],
+			}
+		).name
+		variant = create_variant(template, {"Test Size": "Large"})
+		variant.save()
+		return template, variant
+
 	def test_item_merging(self):
 		old = create_item(frappe.generate_hash(length=20)).name
 		new = create_item(frappe.generate_hash(length=20)).name
@@ -1258,6 +1270,38 @@ class TestItem(ERPNextTestSuite):
 		).name
 
 		self.assertRaises(frappe.ValidationError, frappe.rename_doc, "Item", item, template, merge=True)
+
+	def test_item_can_be_merged_into_a_variant(self):
+		_template, variant = self.make_variant_template()
+		item = make_item(properties={"is_stock_item": 1}).name
+
+		frappe.rename_doc("Item", item, variant.name, merge=True)
+
+		self.assertFalse(frappe.db.exists("Item", item))
+		self.assertTrue(frappe.db.exists("Item", variant.name))
+
+	def test_variant_can_be_merged_into_a_standalone_item(self):
+		_template, variant = self.make_variant_template()
+		item = make_item(properties={"is_stock_item": 1}).name
+
+		frappe.rename_doc("Item", variant.name, item, merge=True)
+
+		self.assertFalse(frappe.db.exists("Item", variant.name))
+		self.assertTrue(frappe.db.exists("Item", item))
+
+	def test_variants_of_different_templates_cannot_be_merged(self):
+		_template_a, variant_a = self.make_variant_template()
+		_template_b, variant_b = self.make_variant_template()
+
+		self.assertRaisesRegex(
+			DataValidationError,
+			"Cannot merge variants of different templates",
+			frappe.rename_doc,
+			"Item",
+			variant_a.name,
+			variant_b.name,
+			merge=True,
+		)
 
 	def test_add_item_barcode(self):
 		# Clean up

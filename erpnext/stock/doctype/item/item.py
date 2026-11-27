@@ -823,17 +823,28 @@ class Item(Document):
 			"has_serial_no",
 			"has_batch_no",
 			"has_variants",
-			"variant_of",
 		]
 		new_properties = [cstr(d) for d in frappe.db.get_value("Item", new_name, field_list)]
+		new_has_variants, new_variant_of = frappe.db.get_value(
+			"Item", new_name, ["has_variants", "variant_of"]
+		)
 
-		if self.has_variants or cint(frappe.db.get_value("Item", new_name, "has_variants")):
+		if self.has_variants or cint(new_has_variants):
 			frappe.throw(_("Templates cannot be merged"), title=_("Cannot Merge"), exc=DataValidationError)
 
 		if new_properties != [cstr(self.get(field)) for field in field_list]:
 			msg = _("To merge, following properties must be same for both items")
 			msg += ": \n" + ", ".join([_(self.meta.get_label(fld)) for fld in field_list])
 			frappe.throw(msg, title=_("Cannot Merge"), exc=DataValidationError)
+
+		if self.variant_of and new_variant_of and self.variant_of != new_variant_of:
+			frappe.throw(
+				_("Cannot merge variants of different templates: {0} and {1}").format(
+					frappe.bold(self.variant_of), frappe.bold(new_variant_of)
+				),
+				title=_("Cannot Merge"),
+				exc=DataValidationError,
+			)
 
 	def validate_duplicate_product_bundles_before_merge(self, old_name, new_name):
 		"Block merge if both old and new items have product bundles."
